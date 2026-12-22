@@ -145,7 +145,7 @@ The device **simulate:**_°C_,_%RH_,_Pa_[,_ohm_[,**bme688**]] gives a sensor in 
 :   For each of **temperature**, **humidity**, **pressure**, **sea-level-pressure**, **gas**, **altitude** and **dewpoint**: **enable** (send it, default true; *false* alone is short for { "enable" : false }), **index** (its sensor index, defaults in the table above) and **guid-id** (-1, the default: the event has the driver's GUID; 0-65535: the two last bytes of the GUID are set to it, MSB first, so each measurement can have its own GUID).
 
 **oversampling-temperature**, **oversampling-humidity**, **oversampling-pressure**
-:   Oversampling: 0 (the value is not measured), 1, 2, 4, 8 or 16. More gives less noise and a longer measurement. Defaults 8, 2 and 4.
+:   Oversampling: 0 (the value is not measured; the temperature is then measured x1, since the pressure and humidity are compensated with it, but not sent), 1, 2, 4, 8 or 16. More gives less noise and a longer measurement. Defaults 8, 2 and 4.
 
 **filter**
 :   IIR filter coefficient of temperature and pressure: 0 (off), 1, 3, 7, 15, 31, 63 or 127. Default 3.

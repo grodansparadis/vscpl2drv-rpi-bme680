@@ -60,9 +60,9 @@
 #define SIM_COEFF2_LENGTH      16
 
 // Control bits
-#define SIM_HEAT_OFF     0x08 // ctrl_gas_0
-#define SIM_RUN_GAS_680  0x10 // ctrl_gas_1, BME680
-#define SIM_RUN_GAS_688  0x20 // ctrl_gas_1, BME688
+#define SIM_HEAT_OFF    0x08 // ctrl_gas_0
+#define SIM_RUN_GAS_680 0x10 // ctrl_gas_1, BME680
+#define SIM_RUN_GAS_688 0x20 // ctrl_gas_1, BME688
 
 // The raw readings when a measurement is skipped (oversampling 0)
 #define SIM_SKIPPED_20BIT 0x80000
@@ -99,8 +99,11 @@ struct sim_calib_t {
 };
 
 // Gas range constants of the BME680
-static const double g_k1Range[16] = { 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, -0.8, 0.0, 0.0, -0.2, -0.5, 0.0, -1.0, 0.0, 0.0 };
-static const double g_k2Range[16] = { 0.0, 0.0, 0.0, 0.0, 0.1, 0.7, 0.0, -0.8, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+static const double g_k1Range[16] = { 0.0, 0.0, 0.0,  0.0,  0.0, -1.0, 0.0, -0.8,
+                                      0.0, 0.0, -0.2, -0.5, 0.0, -1.0, 0.0, 0.0 };
+static const double g_k2Range[16] = {
+  0.0, 0.0, 0.0, 0.0, 0.1, 0.7, 0.0, -0.8, -0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+};
 
 // The calibration data of the simulated sensor: values like those of a chip
 static const sim_calib_t g_simCalib = {
@@ -296,8 +299,8 @@ CBme680::open(const std::string &device, uint8_t address, uint32_t spiSpeed, std
         v[i]       = strtod(parts[i].c_str(), &pend);
         ok         = !parts[i].empty() && (NULL != pend) && (0 == *pend);
       }
-      ok = ok && (v[0] >= -40) && (v[0] <= 85) && (v[1] >= 0) && (v[1] <= 100) && (v[2] >= 30000) &&
-           (v[2] <= 110000) && (v[3] >= 0) && (v[3] <= 10e6);
+      ok = ok && (v[0] >= -40) && (v[0] <= 85) && (v[1] >= 0) && (v[1] <= 100) && (v[2] >= 30000) && (v[2] <= 110000) &&
+           (v[3] >= 0) && (v[3] <= 10e6);
       if (!ok) {
         errmsg = "'" + device +
                  "' is not a simulated sensor (simulate:<-40-85 °C>,<0-100 %RH>,<30000-110000 Pa>[,<ohm>[,bme688]] "
@@ -313,7 +316,7 @@ CBme680::open(const std::string &device, uint8_t address, uint32_t spiSpeed, std
 
     // The chip's registers after power on, with the calibration data
     memset(m_simRegs, 0, sizeof(m_simRegs));
-    m_simRegs[BME68X_REG_CHIP_ID]    = BME68X_CHIP_ID;
+    m_simRegs[BME68X_REG_CHIP_ID] = BME68X_CHIP_ID;
     const sim_calib_t &c          = g_simCalib;
     uint8_t coeff[SIM_COEFF1_LENGTH + SIM_COEFF2_LENGTH];
     memset(coeff, 0, sizeof(coeff));
@@ -353,7 +356,7 @@ CBme680::open(const std::string &device, uint8_t address, uint32_t spiSpeed, std
     memcpy(m_simRegs + SIM_REG_COEFF1, coeff, SIM_COEFF1_LENGTH);
     memcpy(m_simRegs + SIM_REG_COEFF2, coeff + SIM_COEFF1_LENGTH, SIM_COEFF2_LENGTH);
     // After the calibration data, whose last byte (0xF0) is the variant id
-    m_simRegs[BME68X_REG_VARIANT_ID] = bme688 ? BME68X_VARIANT_GAS_HIGH : 0;
+    m_simRegs[BME68X_REG_VARIANT_ID]  = bme688 ? BME68X_VARIANT_GAS_HIGH : 0;
     m_simRegs[SIM_REG_RES_HEAT_VAL]   = static_cast<uint8_t>(c.res_heat_val);
     m_simRegs[SIM_REG_RES_HEAT_RANGE] = static_cast<uint8_t>((c.res_heat_range << 4) & 0x30);
     m_simRegs[SIM_REG_RANGE_SW_ERR]   = static_cast<uint8_t>((c.range_sw_err << 4) & 0xF0);
@@ -501,8 +504,7 @@ CBme680::probe(void)
 {
   // The chip id register is on SPI memory page 0, the page after power on
   uint8_t id = 0;
-  return (0 == busRead(BME68X_REG_CHIP_ID | (isSpi() ? BME68X_SPI_RD_MSK : 0), &id, 1, this)) &&
-         (BME68X_CHIP_ID == id);
+  return (0 == busRead(BME68X_REG_CHIP_ID | (isSpi() ? BME68X_SPI_RD_MSK : 0), &id, 1, this)) && (BME68X_CHIP_ID == id);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -566,7 +568,9 @@ CBme680::startMeasurement(const bme680_settings_t &s, double ambient)
 
   struct bme68x_conf conf;
   memset(&conf, 0, sizeof(conf));
-  conf.os_temp = s.osTemperature;
+  // The pressure and humidity are compensated with the temperature, so it
+  // is always measured (x1 if it is not wanted)
+  conf.os_temp = (BME68X_OS_NONE != s.osTemperature) ? s.osTemperature : BME68X_OS_1X;
   conf.os_pres = s.osPressure;
   conf.os_hum  = s.osHumidity;
   conf.filter  = s.filter;
@@ -623,14 +627,14 @@ CBme680::readData(bme680_data_t &data, bool &bReady)
 
   // A value whose oversampling is 0 is not measured (the chip gives a
   // placeholder that the compensation turns into a number)
-  data.bTemperature = (BME68X_OS_NONE != m_settings.osTemperature);
-  data.temperature  = d.temperature;
-  data.bPressure    = (BME68X_OS_NONE != m_settings.osPressure);
-  data.pressure     = d.pressure;
-  data.bHumidity    = (BME68X_OS_NONE != m_settings.osHumidity);
-  data.humidity     = d.humidity;
-  data.bHeatStable  = (0 != (d.status & BME68X_HEAT_STAB_MSK));
-  data.bGas = m_settings.bGas && (0 != (d.status & BME68X_GASM_VALID_MSK)) && data.bHeatStable;
+  data.bTemperature  = (BME68X_OS_NONE != m_settings.osTemperature);
+  data.temperature   = d.temperature;
+  data.bPressure     = (BME68X_OS_NONE != m_settings.osPressure);
+  data.pressure      = d.pressure;
+  data.bHumidity     = (BME68X_OS_NONE != m_settings.osHumidity);
+  data.humidity      = d.humidity;
+  data.bHeatStable   = (0 != (d.status & BME68X_HEAT_STAB_MSK));
+  data.bGas          = m_settings.bGas && (0 != (d.status & BME68X_GASM_VALID_MSK)) && data.bHeatStable;
   data.gasResistance = d.gas_resistance;
 
   return true;
@@ -645,7 +649,9 @@ CBme680::measurementTime(const bme680_settings_t &s)
 {
   struct bme68x_conf conf;
   memset(&conf, 0, sizeof(conf));
-  conf.os_temp = s.osTemperature;
+  // The pressure and humidity are compensated with the temperature, so it
+  // is always measured (x1 if it is not wanted)
+  conf.os_temp = (BME68X_OS_NONE != s.osTemperature) ? s.osTemperature : BME68X_OS_1X;
   conf.os_pres = s.osPressure;
   conf.os_hum  = s.osHumidity;
   conf.filter  = s.filter;
@@ -731,10 +737,10 @@ void
 CBme680::simMeasure(void)
 {
   const sim_calib_t &c = g_simCalib;
-  bool bme688             = (BME68X_VARIANT_GAS_HIGH == m_simRegs[BME68X_REG_VARIANT_ID]);
-  uint8_t osT             = (m_simRegs[BME68X_REG_CTRL_MEAS] >> 5) & 0x07;
-  uint8_t osP             = (m_simRegs[BME68X_REG_CTRL_MEAS] >> 2) & 0x07;
-  uint8_t osH             = m_simRegs[BME68X_REG_CTRL_HUM] & 0x07;
+  bool bme688          = (BME68X_VARIANT_GAS_HIGH == m_simRegs[BME68X_REG_VARIANT_ID]);
+  uint8_t osT          = (m_simRegs[BME68X_REG_CTRL_MEAS] >> 5) & 0x07;
+  uint8_t osP          = (m_simRegs[BME68X_REG_CTRL_MEAS] >> 2) & 0x07;
+  uint8_t osH          = m_simRegs[BME68X_REG_CTRL_HUM] & 0x07;
 
   // Temperature: rises with the reading
   uint32_t lo = 0, hi = 0xFFFFF;
